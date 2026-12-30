@@ -1,10 +1,10 @@
 {{ $cmd := "ipmitool" }}
-{{ if .Interface }}{{ $cmd = cat $cmd "-I" .Interface }}{{ end }}
-{{ if .EscapeChar }}{{ $cmd = cat $cmd "-e" (printf "\"%s\"" .EscapeChar) }}{{ end }}
-{{ if .Port }}{{ $cmd = cat $cmd "-p" .Port }}{{ end }}
+{{ if .Interface }}{{ $cmd = cat $cmd "-I" (shellquote .Interface) }}{{ end }}
+{{ if .EscapeChar }}{{ $cmd = cat $cmd "-e" (shellquote .EscapeChar) }}{{ end }}
+{{ if .Port }}{{ $cmd = cat $cmd "-p" (shellquote .Port) }}{{ end }}
 {{ if .Ipaddr }}{{ $cmd = cat $cmd "-H" .Ipaddr }}{{ end }}
-{{ if .UserName }}{{ $cmd = cat $cmd "-U" (printf "\"%s\"" .UserName) }}{{ end }}
-{{ if .Password }}{{ $cmd = cat $cmd "-P" (printf "\"%s\"" .Password) }}{{ end }}
+{{ if .UserName }}{{ $cmd = cat $cmd "-U" (shellquote .UserName) }}{{ end }}
+{{ if .Password }}{{ $cmd = cat $cmd "-E" }}{{ end }}
 {{ if eq .Cmd "PowerOn" }}{{ $cmd = cat $cmd "chassis power on" }}
 {{ else if eq .Cmd "PowerOff" }}{{ $cmd = cat $cmd "chassis power off" }}
 {{ else if eq .Cmd "PowerCycle" }}{{ $cmd = cat $cmd "chassis power cycle" }}

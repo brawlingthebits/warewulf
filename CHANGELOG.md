@@ -244,6 +244,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   including the setuid, setgid and sticky bits, instead of applying the umask
   to a new file (`0777` became `0755`) or keeping the mode of an overwritten
   one. #1417
+- `wwctl power`, `wwctl node sensors` and `wwctl node console` pass the IPMI
+  password to `ipmitool` in the `IPMI_PASSWORD` environment variable (`-E`)
+  instead of with `-P`. The shell no longer interprets the password, and it no
+  longer appears in the process list, in debug output or with `--show`. The
+  default template quotes its other values with the new `shellquote` template
+  function. #2323
 
 ### Dependencies
 

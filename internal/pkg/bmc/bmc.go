@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -15,6 +16,17 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
+
+// passwordEnv is the environment variable that carries the BMC password to the
+// command, which ipmitool reads with -E. Templates leave the password out of the
+// command line, so the shell doesn't interpret it, other users don't see it in
+// the process list, and it isn't logged.
+const passwordEnv = "IPMI_PASSWORD"
+
+// shellQuote quotes s as a single word for /bin/sh.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
 
 type Result struct {
 	err error
@@ -44,7 +56,9 @@ func (tstruct *TemplateStruct) getCommand() (cmdStr string, err error) {
 	if err != nil {
 		return "", fmt.Errorf("couldn't find the template which defines the bmc command: %w", err)
 	}
-	cmdTmpl, err := template.New("bmc command").Funcs(sprig.TxtFuncMap()).Parse(string(fbuf))
+	funcs := sprig.TxtFuncMap()
+	funcs["shellquote"] = shellQuote
+	cmdTmpl, err := template.New("bmc command").Funcs(funcs).Parse(string(fbuf))
 	if err != nil {
 		return "", err
 	}
@@ -73,7 +87,21 @@ func (tstruct *TemplateStruct) runCommand() ([]byte, error) {
 	if tstruct.ShowOnly {
 		return []byte(cmdStr), nil
 	}
-	return exec.Command("/bin/sh", "-c", cmdStr).CombinedOutput()
+	return tstruct.shellCommand(cmdStr).CombinedOutput()
+}
+
+// shellCommand runs cmdStr with /bin/sh, with the password in passwordEnv.
+func (tstruct *TemplateStruct) shellCommand(cmdStr string) *exec.Cmd {
+	cmd := exec.Command("/bin/sh", "-c", cmdStr)
+	if tstruct.Password != "" {
+		// ipmitool -E reads IPMITOOL_PASSWORD before IPMI_PASSWORD, so one
+		// inherited from the caller's environment would replace the node's
+		cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
+			return strings.HasPrefix(kv, "IPMITOOL_PASSWORD=")
+		})
+		cmd.Env = append(cmd.Env, passwordEnv+"="+tstruct.Password)
+	}
+	return cmd
 }
 
 func (tstruct *TemplateStruct) runInteractiveCommand() (err error) {
@@ -81,7 +109,7 @@ func (tstruct *TemplateStruct) runInteractiveCommand() (err error) {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("/bin/sh", "-c", cmdStr)
+	cmd := tstruct.shellCommand(cmdStr)
 	cmd.Stdout = os.Stdout
 	cmd.Stdin = os.Stdin
 	cmd.Stderr = os.Stderr

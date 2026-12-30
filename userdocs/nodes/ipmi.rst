@@ -114,12 +114,12 @@ configured with a template which defines Warewulf's IPMI behavior.
 .. code-block::
 
    {{ $cmd := "ipmitool" }}
-   {{ if .Interface }}{{ $cmd = cat $cmd "-I" .Interface }}{{ end }}
-   {{ if .EscapeChar }}{{ $cmd = cat $cmd "-e" .EscapeChar }}{{ end }}
-   {{ if .Port }}{{ $cmd = cat $cmd "-p" .Port }}{{ end }}
+   {{ if .Interface }}{{ $cmd = cat $cmd "-I" (shellquote .Interface) }}{{ end }}
+   {{ if .EscapeChar }}{{ $cmd = cat $cmd "-e" (shellquote .EscapeChar) }}{{ end }}
+   {{ if .Port }}{{ $cmd = cat $cmd "-p" (shellquote .Port) }}{{ end }}
    {{ if .Ipaddr }}{{ $cmd = cat $cmd "-H" .Ipaddr }}{{ end }}
-   {{ if .UserName }}{{ $cmd = cat $cmd "-U" (printf "\"%s\"" .UserName) }}{{ end }}
-   {{ if .Password }}{{ $cmd = cat $cmd "-P" (printf "\"%s\"" .Password) }}{{ end }}
+   {{ if .UserName }}{{ $cmd = cat $cmd "-U" (shellquote .UserName) }}{{ end }}
+   {{ if .Password }}{{ $cmd = cat $cmd "-E" }}{{ end }}
    {{ if eq .Cmd "PowerOn" }}{{ $cmd = cat $cmd "chassis power on" }}
    {{ else if eq .Cmd "PowerOff" }}{{ $cmd = cat $cmd "chassis power off" }}
    {{ else if eq .Cmd "PowerCycle" }}{{ $cmd = cat $cmd "chassis power cycle" }}
@@ -131,6 +131,13 @@ configured with a template which defines Warewulf's IPMI behavior.
    {{ else if eq .Cmd "Console" }}{{ $cmd = cat $cmd "sol activate" }}
    {{ end }}
    {{- $cmd -}}
+
+Warewulf runs the rendered command with ``/bin/sh -c``. It passes the IPMI
+password in the ``IPMI_PASSWORD`` environment variable, which ``ipmitool -E``
+reads, so the password is not part of the command line: the shell doesn't
+interpret it, and it doesn't appear in the process list or in debug output. A
+template should quote any other value it adds to the command with
+``shellquote``, which makes the value a single shell word.
 
 A different template can be used to change the IPMI behavior using the
 ``--ipmitemplate`` field. Referenced templates must be located in

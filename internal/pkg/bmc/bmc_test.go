@@ -40,7 +40,7 @@ func Test_Ipmitool(t *testing.T) {
 					Password: "calvin",
 				},
 			},
-			cmdStr: `ipmitool -H 0.0.0.0 -U "root" -P "calvin" chassis power status`,
+			cmdStr: `ipmitool -H 0.0.0.0 -U 'root' -E chassis power status`,
 		},
 		// an explicit interface is an intentional choice of transport, so it is
 		// honoured even without an address
@@ -52,7 +52,7 @@ func Test_Ipmitool(t *testing.T) {
 					Interface: "open",
 				},
 			},
-			cmdStr: `ipmitool -I open chassis power status`,
+			cmdStr: `ipmitool -I 'open' chassis power status`,
 		},
 		"ipmitool PowerStatus full": {
 			bmc: TemplateStruct{
@@ -67,7 +67,21 @@ func Test_Ipmitool(t *testing.T) {
 					Password:   "calvin",
 				},
 			},
-			cmdStr: `ipmitool -I lanplus -e "~" -p 687 -H 192.168.1.100 -U "root" -P "calvin" chassis power status`,
+			cmdStr: `ipmitool -I 'lanplus' -e '~' -p '687' -H 192.168.1.100 -U 'root' -E chassis power status`,
+		},
+		// the password is passed in the environment, not on the command line,
+		// and the other fields are quoted for the shell
+		"ipmitool PowerStatus shell characters": {
+			bmc: TemplateStruct{
+				Cmd: "PowerStatus",
+				IpmiConf: node.IpmiConf{
+					Template: "ipmitool.tmpl",
+					Ipaddr:   net.IP{192, 168, 1, 100},
+					UserName: "o'neil",
+					Password: `pa$(touch /tmp/pwned)"ss`,
+				},
+			},
+			cmdStr: `ipmitool -H 192.168.1.100 -U 'o'\''neil' -E chassis power status`,
 		},
 		"nobmc PowerStatus full": {
 			bmc: TemplateStruct{
@@ -104,4 +118,41 @@ func Test_Ipmitool(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_shellQuote(t *testing.T) {
+	tests := map[string]string{
+		"":                  `''`,
+		"root":              `'root'`,
+		"two words":         `'two words'`,
+		"o'neil":            `'o'\''neil'`,
+		`$(touch x)"$HOME"`: `'$(touch x)"$HOME"'`,
+	}
+	for in, want := range tests {
+		assert.Equal(t, want, shellQuote(in), in)
+	}
+}
+
+// The command gets the password in IPMI_PASSWORD, unchanged, and the shell
+// doesn't run what it contains. An IPMITOOL_PASSWORD from the caller's
+// environment, which ipmitool -E would prefer, doesn't reach the command.
+func Test_PasswordEnv(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	t.Setenv("IPMITOOL_PASSWORD", "inherited")
+	env.WriteFile("usr/share/warewulf/bmc/print.tmpl", `printf '%s\n' {{ shellquote .UserName }} "$IPMI_PASSWORD" "${IPMITOOL_PASSWORD-unset}"`)
+	marker := env.GetPath("injected")
+	password := `pa$(touch ` + marker + `)"ss'`
+
+	bmc := TemplateStruct{
+		IpmiConf: node.IpmiConf{
+			Template: "print.tmpl",
+			UserName: "o'neil",
+			Password: password,
+		},
+	}
+	out, err := bmc.PowerStatus()
+	assert.NoError(t, err)
+	assert.Equal(t, "o'neil\n"+password+"\nunset", out)
+	assert.NoFileExists(t, marker)
 }
